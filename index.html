@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OriginBridge</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #0a0e1a;
+    --panel: #111827;
+    --border: #1e2d45;
+    --accent: #00d4ff;
+    --accent2: #7c3aed;
+    --green: #10b981;
+    --red: #ef4444;
+    --text: #e2e8f0;
+    --muted: #64748b;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+
+  /* 배경 그리드 */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  header {
+    position: relative;
+    z-index: 1;
+    padding: 24px 40px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .logo {
+    font-family: 'Space Mono', monospace;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: -0.5px;
+  }
+
+  .logo span { color: var(--text); }
+
+  .badge {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    padding: 2px 8px;
+    border: 1px solid var(--accent2);
+    color: var(--accent2);
+    border-radius: 2px;
+    letter-spacing: 1px;
+  }
+
+  main {
+    position: relative;
+    z-index: 1;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 48px 24px;
+    width: 100%;
+  }
+
+  /* 에이전트 상태 */
+  .agent-bar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 32px;
+  }
+
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    flex-shrink: 0;
+    transition: background 0.3s;
+  }
+  .dot.connected { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot.error { background: var(--red); }
+
+  .agent-info { flex: 1; }
+  .agent-info .label { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  .agent-info .value { font-family: 'Space Mono', monospace; font-size: 13px; }
+
+  #refresh-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    font-family: 'DM Sans', sans-serif;
+    transition: all 0.2s;
+  }
+  #refresh-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* 섹션 타이틀 */
+  .section-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  /* 작업 선택 */
+  .job-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 8px;
+    margin-bottom: 32px;
+  }
+
+  .job-btn {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px 16px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+  }
+
+  .job-btn:hover { border-color: var(--accent); }
+  .job-btn.selected {
+    border-color: var(--accent);
+    background: rgba(0,212,255,0.06);
+  }
+
+  .job-btn .job-icon { font-size: 18px; margin-bottom: 6px; }
+  .job-btn .job-name { font-size: 13px; font-weight: 500; }
+  .job-btn .job-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  /* 파일 드롭존 */
+  .drop-zone {
+    background: var(--panel);
+    border: 2px dashed var(--border);
+    border-radius: 8px;
+    padding: 40px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-bottom: 32px;
+  }
+
+  .drop-zone:hover, .drop-zone.dragover {
+    border-color: var(--accent);
+    background: rgba(0,212,255,0.04);
+  }
+
+  .drop-zone .drop-icon { font-size: 32px; margin-bottom: 12px; }
+  .drop-zone .drop-text { font-size: 14px; color: var(--muted); }
+  .drop-zone .drop-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  #file-input { display: none; }
+
+  /* 파일 목록 */
+  .file-list { margin-bottom: 24px; display: flex; flex-direction: column; gap: 6px; }
+
+  .file-item {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+  }
+
+  .file-item .file-icon { color: var(--accent); font-family: 'Space Mono', monospace; font-size: 11px; }
+  .file-item .file-name { flex: 1; }
+  .file-item .file-size { color: var(--muted); font-size: 11px; }
+  .file-item .remove { cursor: pointer; color: var(--muted); padding: 2px 6px; border-radius: 3px; }
+  .file-item .remove:hover { color: var(--red); }
+
+  /* 실행 버튼 */
+  #run-btn {
+    width: 100%;
+    padding: 14px;
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: 6px;
+    font-size: 15px;
+    font-weight: 500;
+    font-family: 'DM Sans', sans-serif;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.3px;
+  }
+
+  #run-btn:hover:not(:disabled) { background: #33ddff; }
+  #run-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* 결과 */
+  .result-box {
+    margin-top: 24px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    line-height: 1.8;
+    display: none;
+  }
+
+  .result-box.ok { border-color: var(--green); }
+  .result-box.error { border-color: var(--red); }
+
+  footer {
+    position: relative;
+    z-index: 1;
+    padding: 16px 40px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Origin<span>Bridge</span></div>
+  <div class="badge">BETA</div>
+</header>
+
+<main>
+
+  <!-- 에이전트 상태 -->
+  <div class="agent-bar">
+    <div class="dot" id="status-dot"></div>
+    <div class="agent-info">
+      <div class="label">LOCAL AGENT</div>
+      <div class="value" id="status-text">에이전트 확인 중...</div>
+    </div>
+    <button id="refresh-btn" onclick="loadAgents()">↻ 새로고침</button>
+  </div>
+
+  <!-- 에이전트 선택 -->
+  <div id="agent-select-wrap" style="margin-bottom:24px; display:none;">
+    <div class="section-title">에이전트 선택</div>
+    <select id="agent-select" style="
+      background:var(--panel); border:1px solid var(--border);
+      color:var(--text); padding:8px 12px; border-radius:6px;
+      font-family:'DM Sans',sans-serif; font-size:13px; width:100%;
+    "></select>
+  </div>
+
+  <!-- 작업 선택 -->
+  <div class="section-title">측정 유형</div>
+  <div class="job-grid">
+    <button class="job-btn selected" data-job="jv" onclick="selectJob(this)">
+      <div class="job-icon">⚡</div>
+      <div class="job-name">J-V Curve</div>
+      <div class="job-desc">전류-전압 특성</div>
+    </button>
+    <button class="job-btn" data-job="eqe" onclick="selectJob(this)">
+      <div class="job-icon">🌈</div>
+      <div class="job-name">EQE</div>
+      <div class="job-desc">외부양자효율</div>
+    </button>
+    <button class="job-btn" data-job="uvvis" onclick="selectJob(this)">
+      <div class="job-icon">☀️</div>
+      <div class="job-name">UV-Vis</div>
+      <div class="job-desc">흡광/투과/반사</div>
+    </button>
+    <button class="job-btn" data-job="eis" onclick="selectJob(this)">
+      <div class="job-icon">〰️</div>
+      <div class="job-name">EIS</div>
+      <div class="job-desc">임피던스 분광</div>
+    </button>
+    <button class="job-btn" data-job="lsv" onclick="selectJob(this)">
+      <div class="job-icon">📈</div>
+      <div class="job-name">LSV</div>
+      <div class="job-desc">선형주사전위법</div>
+    </button>
+    <button class="job-btn" data-job="cv" onclick="selectJob(this)">
+      <div class="job-icon">🔄</div>
+      <div class="job-name">CV</div>
+      <div class="job-desc">순환전위법</div>
+    </button>
+  </div>
+
+  <!-- 파일 업로드 -->
+  <div class="section-title">파일 업로드</div>
+  <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+    <div class="drop-icon">📂</div>
+    <div class="drop-text">클릭하거나 파일을 드래그하세요</div>
+    <div class="drop-hint">.csv, .txt 파일 지원 · 다중 선택 가능</div>
+  </div>
+  <input type="file" id="file-input" multiple accept=".csv,.txt" onchange="addFiles(this.files)">
+
+  <div class="file-list" id="file-list"></div>
+
+  <!-- 실행 -->
+  <button id="run-btn" onclick="runJob()" disabled>그래프 생성</button>
+
+  <!-- 결과 -->
+  <div class="result-box" id="result-box"></div>
+
+</main>
+
+<footer>
+  <span>OriginBridge — OriginPro 웹 자동화</span>
+  <span id="footer-agent"></span>
+</footer>
+
+<script>
+const API = "";  // 같은 서버에서 서빙되므로 상대경로
+
+let selectedJob = "jv";
+let files = [];
+let agents = [];
+
+// ── 에이전트 목록 로드 ──
+async function loadAgents() {
+  document.getElementById("status-text").textContent = "에이전트 확인 중...";
+  document.getElementById("status-dot").className = "dot";
+  try {
+    const res = await fetch(`${API}/api/agents`);
+    const data = await res.json();
+    agents = data.agents;
+    updateAgentUI();
+  } catch(e) {
+    document.getElementById("status-text").textContent = "서버 연결 실패";
+    document.getElementById("status-dot").className = "dot error";
+  }
+}
+
+function updateAgentUI() {
+  const dot = document.getElementById("status-dot");
+  const text = document.getElementById("status-text");
+  const wrap = document.getElementById("agent-select-wrap");
+  const sel = document.getElementById("agent-select");
+  const footer = document.getElementById("footer-agent");
+
+  if (agents.length === 0) {
+    dot.className = "dot error";
+    text.textContent = "연결된 에이전트 없음 — agent.exe를 실행하세요";
+    wrap.style.display = "none";
+    footer.textContent = "No agent";
+  } else if (agents.length === 1) {
+    dot.className = "dot connected";
+    text.textContent = `연결됨 · Agent ${agents[0]}`;
+    wrap.style.display = "none";
+    footer.textContent = `Agent: ${agents[0]}`;
+  } else {
+    dot.className = "dot connected";
+    text.textContent = `${agents.length}개 에이전트 연결됨`;
+    wrap.style.display = "block";
+    sel.innerHTML = agents.map(a => `<option value="${a}">${a}</option>`).join("");
+    footer.textContent = `${agents.length} agents`;
+  }
+  updateRunBtn();
+}
+
+function getSelectedAgent() {
+  if (agents.length === 1) return agents[0];
+  return document.getElementById("agent-select").value;
+}
+
+// ── 작업 선택 ──
+function selectJob(btn) {
+  document.querySelectorAll(".job-btn").forEach(b => b.classList.remove("selected"));
+  btn.classList.add("selected");
+  selectedJob = btn.dataset.job;
+}
+
+// ── 파일 처리 ──
+function addFiles(newFiles) {
+  for (const f of newFiles) {
+    if (!files.find(x => x.name === f.name)) files.push(f);
+  }
+  renderFiles();
+  updateRunBtn();
+}
+
+function removeFile(name) {
+  files = files.filter(f => f.name !== name);
+  renderFiles();
+  updateRunBtn();
+}
+
+function renderFiles() {
+  const list = document.getElementById("file-list");
+  list.innerHTML = files.map(f => `
+    <div class="file-item">
+      <span class="file-icon">CSV</span>
+      <span class="file-name">${f.name}</span>
+      <span class="file-size">${(f.size/1024).toFixed(1)} KB</span>
+      <span class="remove" onclick="removeFile('${f.name}')">✕</span>
+    </div>
+  `).join("");
+}
+
+// 드래그앤드롭
+const dz = document.getElementById("drop-zone");
+dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+dz.addEventListener("drop", e => {
+  e.preventDefault();
+  dz.classList.remove("dragover");
+  addFiles(e.dataTransfer.files);
+});
+
+// ── 실행 버튼 상태 ──
+function updateRunBtn() {
+  const ok = agents.length > 0 && files.length > 0;
+  document.getElementById("run-btn").disabled = !ok;
+}
+
+// ── 작업 실행 ──
+async function runJob() {
+  const btn = document.getElementById("run-btn");
+  const result = document.getElementById("result-box");
+  const agentId = getSelectedAgent();
+
+  btn.disabled = true;
+  btn.textContent = "처리 중...";
+  result.style.display = "none";
+
+  const fd = new FormData();
+  fd.append("agent_id", agentId);
+  fd.append("job_type", selectedJob);
+  for (const f of files) fd.append("files", f);
+
+  try {
+    const res = await fetch(`${API}/api/run`, { method: "POST", body: fd });
+    const data = await res.json();
+
+    result.style.display = "block";
+    if (data.status === "ok") {
+      result.className = "result-box ok";
+      result.textContent = `✓ ${data.message}`;
+    } else {
+      result.className = "result-box error";
+      result.textContent = `✗ ${data.message || data.detail}`;
+    }
+  } catch(e) {
+    result.style.display = "block";
+    result.className = "result-box error";
+    result.textContent = `✗ 요청 실패: ${e.message}`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "그래프 생성";
+    updateRunBtn();
+  }
+}
+
+// ── 초기화 ──
+loadAgents();
+setInterval(loadAgents, 10000);  // 10초마다 자동 갱신
+</script>
+</body>
+</html>
